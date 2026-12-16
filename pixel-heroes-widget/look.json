@@ -1,0 +1,57 @@
+{
+  "level": 4,
+  "use": "personal",
+  "core": "stage scene with hero facing enemy, enemy health, Attack tap, coins, stage number, boss every 5th stage, heroes to collect and upgrade, daily reward to claim",
+  "asked": "little pixel characters, beautifully designed stage pixel art",
+  "theme": true,
+  "ownLook": true,
+  "build": "pet",
+  "things": ["pixel sprite", "health bar", "treasure chest", "stage map path", "gold coin", "boss skull banner"],
+  "ideas": [
+    {
+      "name": "Night Battle Stage",
+      "body": "a pixel landscape strip on deep navy: sky, moon, hills and ground in blocky squares, hero sprite left, enemy right",
+      "holds": "the strip's biome shows the stage, the bar over the enemy shows its health, sprites show who fights",
+      "detail": "no shading, no outlines, no clouds that carry nothing",
+      "own": true,
+      "ground": "#171A36 #FFD23F #5EE08A #FF5D73 #8FA3FF, dark #101226",
+      "type": "monospaced",
+      "rows": "hero tile with sprite, name, level and an upgrade price button",
+      "fit": 5
+    },
+    {
+      "name": "Hero Card Album",
+      "body": "a grid of square collector cards on teal, one pixel hero per card, locked ones as flat silhouettes",
+      "holds": "each card is one hero, its badge the level, the top card fights",
+      "detail": "no stage scenery, battle is a single bar",
+      "own": false,
+      "ground": "#0E3B43 #F7F4EA #FFB703 #FB5607, dark #08262C",
+      "type": "rounded",
+      "rows": "card with sprite over level number",
+      "fit": 3
+    },
+    {
+      "name": "Dungeon Map Path",
+      "body": "a row of square stage tiles on forest green, cleared ones filled, a skull tile at each fifth",
+      "holds": "tile position is stage progress, the skull tile is the boss, a marker is the party",
+      "detail": "no sprites in battle, enemy is a name and bar",
+      "own": false,
+      "ground": "#12301F #C8F560 #F2F2F2 #FF7A59, dark #0B2015",
+      "type": "monospaced",
+      "rows": "stage tile with number and a tick",
+      "fit": 3
+    },
+    {
+      "name": "Plain Score Card",
+      "body": "a white card with ink text, stage number large, one red bar for enemy health",
+      "holds": "the number is the stage, the bar is enemy health",
+      "detail": "no scene, sprites only as small marks in rows",
+      "own": false,
+      "ground": "#FFFFFF #14161A #6B7280 #E5484D, dark #121419",
+      "type": "default",
+      "rows": "name, level and price in ink and gray",
+      "fit": 2,
+      "calm": true
+    }
+  ]
+}
