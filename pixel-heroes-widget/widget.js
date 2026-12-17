@@ -13,29 +13,41 @@ const dayOf = (when, zone) => {
   for (const { type, value } of formatOf("en-US", { timeZone: zone, year: "numeric", month: "numeric", day: "numeric" }).formatToParts(date)) p[type] = +value;
   return dayAt(p.year, p.month, p.day);
 };
+const count = (n, one, many = one + "s") => n + " " + (+n === 1 ? one : many);
 const midnights = (now, n = 3) => Array.from({ length: n }, (_, i) => { const d = new Date(now); return { at: new Date(d.getFullYear(), d.getMonth(), d.getDate() + i + 1).getTime() + 1000, state: {} }; });
+const F35 = { 0: "75557", 1: "26227", 2: "71747", 3: "71717", 4: "55711", 5: "74717", 6: "74757", 7: "71111", 8: "75757", 9: "75717", ":": "02020", "-": "00700" };
+const pixels = (text, { on = 1, off = null, shadow = null, fine = shadow ? 2 : 1 } = {}) => { const cs = (String(text) || " ").split("").map(c => F35[c] || "00000"), e = shadow ? 1 : 0, own = Math.max(0, cs.length * 4 - 1) * fine, data = [];
+  const lit = (r, i) => { const y = Math.floor(r / fine), x = Math.floor(i / fine); return r >= 0 && y < 5 && i >= 0 && i < own && x % 4 < 3 && (+cs[Math.floor(x / 4)][y] >> (2 - x % 4) & 1) === 1; };
+  for (let r = 0; r < 5 * fine + e; r++) for (let i = 0; i < own + e; i++) data.push(lit(r, i) ? on : shadow && lit(r - 1, i - 1) ? shadow : off);
+  return { data, columns: own + e, rows: 5 * fine + e }; };
 const system = ({ ground = { light: "#FFFFFF", dark: "#1F1F1F" }, well = { light: "#F4F4F4", dark: "#2C2C2C" }, ink = { light: "#1A1A1A", dark: "#EFEFEF" }, gray = { light: "#1A1A1AB3", dark: "#EFEFEFB3" }, accent = ink, muted = { light: "#1A1A1A9E", dark: "#EFEFEF8C" } } = {}) => {
-  const t = (s, font, weight, o = {}) => Text(String(s), { font, weight, color: ink, lineLimit: 1, ...o }), pill = (label, color, { icon, font = 15, ...o }) => HStack({ spacing: 6, clip: "capsule", ...o }, icon ? Icon(icon, { font: 17, weight: "semibold", color }) : null, t(label, font, "semibold", { color, padding: { trailing: icon ? 4 : 0 } }));
+  const t = (s, font, weight, o = {}) => Text(String(s), { font, weight, color: ink, lineLimit: 1, ...o });
   return { ground, well, ink, gray, accent, muted, t, second: (s, font = 15, o = {}) => t(s, font, "regular", { color: gray, ...o }),
-    main: (label, action, args, o = {}) => Button({ action, args }, pill(label, ground, { height: 40, padding: { horizontal: 16 }, background: ink, ...o })),
-    quiet: (label, action, args, o = {}) => Button({ action, args }, pill(label, ink, { height: 32, padding: { horizontal: 12 }, border: { color: { color: ink, opacity: 0.2 }, width: 1 }, ...o })),
     root: { containerBackground: { linear: [ground, ground] }, tint: accent, color: ink, lineGap: 3, padding: 4, ...FULL } }; };
 
-// The game: tap to hit, beat stages, a boss at each 5th stage brings a new hero, coins buy levels, 1 gift a day.
+// The game: tap the stage to hit, beat stages, a boss at each 5th stage drops a loot box. Boxes hold heroes: new ones join, repeats level up.
+// Up to 3 heroes fight as the team. Coins buy levels. The first tap of a day brings the daily gift.
 const P = (light, dark) => ({ light, dark }), LEFT = { maxWidth: "infinity", frameAlign: "leading" };
 const GROUND = P("#FFFFFF", "#121419"), INK = P("#14161A", "#F2F3F5"), RED = P("#C92A31", "#FF6B70"), LINE = { color: { color: INK, opacity: 0.2 }, width: 1 };
-const { t, second, main, quiet, gray, muted, root: base } = system({ ground: GROUND, ink: INK, gray: P("#14161AB3", "#F2F3F5B3"), muted: P("#14161A9E", "#F2F3F58C"), accent: RED });
+const { t, second, gray, muted, root: base } = system({ ground: GROUND, ink: INK, gray: P("#14161AB3", "#F2F3F5B3"), muted: P("#14161A9E", "#F2F3F58C"), accent: RED });
 const PAL = { k: "#1B1B2B", w: "#FFFFFF", s: "#F6C9A0", r: "#E5484D", b: "#3B82F6", g: "#3FB950", l: "#A6E36E", y: "#F5B83D", p: "#A78BFA", o: "#F2813B", n: "#8A5A3B", a: "#AEB6C4", d: "#4B5263", c: "#4FD1E0", m: "#F472B6" };
 const px = s => s.split(" ");   // a sprite: 10 letters a row, each a color of PAL, a dot is air
-const HEROES = [
-  { name: "Knight", px: px("...rr..... ..aaaa..w. .aaaaaa.w. .akaaka.w. .aaaaaa.w. ..bbbb.yyy .abbbbasn. ..bbbb.... ..a..a.... ..k..k....") },
-  { name: "Witch", px: px("....p..... ...ppp..c. ...ppp..n. .ppyypp.n. ..kssk..n. .ppppppsn. .pppppp.n. .pppppp.n. ppppppppn. pppppppp..") },
-  { name: "Archer", px: px("...ggg.... ..ggggg... ..gsssg.n. ..gkskg..n ...sss...n .nlllls..n ..llll...n ..llll..n. ..n..n.... ..n..n....") },
-  { name: "Ninja", px: px(".......... ..dddd.... .dddddd... .rrrrrr.r. .dksskd.r. .dddddd..a ..dddd..a. ..ddddsa.. ..d..d.... ..d..d....") },
-  { name: "Robot", px: px("....y..... ....a..... ..aaaaaa.. ..acaaca.. ..aaaaaa.. ..akkkka.. .dccccccd. .dcyccccd. ..cccccc.. ..dd..dd..") },
-  { name: "Dragon", px: px("..r....r.. ..rrrrrr.. .rrkrrkrr. .rrrrrrrr. ..ryyyyr.. o.rryyrr.o oorryyrroo o.rryyrr.o ..rr..rr.. ..rr..rr.r") },
+const RARE = ["Common", "Rare", "Epic"], RCOL = [gray, P("#1E5FBF", "#7FB2FF"), P("#7A3DC8", "#C9A6FF")];
+const HEROES = [   // atk: power per level. cost: coins for the next level, times the level
+  { name: "Knight", r: 0, atk: 1, cost: 10, px: px("...rr..... ..aaaa..w. .aaaaaa.w. .akaaka.w. .aaaaaa.w. ..bbbb.yyy .abbbbasn. ..bbbb.... ..a..a.... ..k..k....") },
+  { name: "Witch", r: 0, atk: 3, cost: 30, px: px("....p..... ...ppp..c. ...ppp..n. .ppyypp.n. ..kssk..n. .ppppppsn. .pppppp.n. .pppppp.n. ppppppppn. pppppppp..") },
+  { name: "Archer", r: 1, atk: 6, cost: 70, px: px("...ggg.... ..ggggg... ..gsssg.n. ..gkskg..n ...sss...n .nlllls..n ..llll...n ..llll..n. ..n..n.... ..n..n....") },
+  { name: "Ninja", r: 1, atk: 12, cost: 160, px: px(".......... ..dddd.... .dddddd... .rrrrrr.r. .dksskd.r. .dddddd..a ..dddd..a. ..ddddsa.. ..d..d.... ..d..d....") },
+  { name: "Robot", r: 2, atk: 25, cost: 380, px: px("....y..... ....a..... ..aaaaaa.. ..acaaca.. ..aaaaaa.. ..akkkka.. .dccccccd. .dcyccccd. ..cccccc.. ..dd..dd..") },
+  { name: "Dragon", r: 2, atk: 50, cost: 900, px: px("..r....r.. ..rrrrrr.. .rrkrrkrr. .rrrrrrrr. ..ryyyyr.. o.rryyrr.o oorryyrroo o.rryyrr.o ..rr..rr.. ..rr..rr.r") },
+  { name: "Monk", r: 0, atk: 2, cost: 20, px: px(".......... ...ssss... ..ssssss.. ..skssks.. ..ssssss.. ...ssss... .oooooooo. s.oyooyo.s ..oooooo.. ..k....k..") },
+  { name: "Pirate", r: 0, atk: 4, cost: 40, px: px("..dddddd.. .dddwwddd. ..ssssss.. ..skssdd.. ..ssssss.. ...rrrr..a ..nnnnnn.a .snnnnnnsa ..nn..nn.. ..kk..kk..") },
+  { name: "Golem", r: 1, atk: 10, cost: 140, px: px("..aaaaaa.. .aaaaaaaa. .acaaaaca. .aaaaaaaa. aaddddddaa aaaaaaaaaa a.aaaaaa.a ..aaaaaa.. ..aa..aa.. .ddd..ddd.") },
+  { name: "Fairy", r: 1, atk: 8, cost: 110, px: px("....yy.... ...ssss... cc.skks.cc ccc.ss.ccc .cc.mm.cc. ...mmmm... ..mmmmmm.. ...mmmm... ....ss.... ....ss....") },
+  { name: "Samurai", r: 2, atk: 30, cost: 600, px: px("...dddd... ..dddddd.w ..ssssss.w ..skssks.w ..ssssss.w .bbbbbbbbn .bbrrbbb.. ..bbbbbb.. ..b....b.. ..k....k..") },
+  { name: "Phoenix", r: 2, atk: 40, cost: 750, px: px("....y..... ...yoy.... ..yorry... y.orkro..y oyorrrroyo .ooryyroo. ..oryyro.. ...oyyo... ....oo.... ...o..o...") },
 ];
-const POWER = [1, 3, 6, 12, 25, 50], COST = [10, 30, 70, 160, 380, 900], BOSS_TAPS = 10, CROWN = px("..y.yy.y.. ..yyyyyy..");
+const CROWN = px("..y.yy.y.. ..yyyyyy.."), CHEST = px(".nnnnnnnn. nyyyyyyyyn nnnnnnnnnn nynnyynnyn nnnnyynnnn nynnnnnnyn nynnnnnnyn nnnnnnnnnn"), BOSS_TAPS = 10;
 const tri = (i, p) => 1 - Math.abs((i % p) / (p / 2) - 1);
 const BIOMES = [   // 5 stages each. f and n: the height of the far and the near ridge at column i, as a share of the sky
   { name: "Meadow", foe: "Slime", px: px(".......... .......... ...mmmm... ..mwmmmm.. .mmmmmmmm. .mmkmmkmm. mmmmmmmmmm mmmmkkmmmm mmmmmmmmmm .mmmmmmmm."), sky: ["#5DB9F0", "#BFE8F7"], far: "#8FDBA8", near: "#3FAE5A", soil: "#2E8B47", edge: "#62D27A", sun: "#FFE066", f: i => 0.34 + 0.16 * Math.sin(i * 0.16 + 1) + 0.06 * Math.sin(i * 0.41), n: i => 0.16 + 0.08 * Math.sin(i * 0.11 + 4) },
@@ -47,100 +59,137 @@ const BIOMES = [   // 5 stages each. f and n: the height of the far and the near
 ];
 const isBoss = st => st % 5 === 0, biomeOf = st => Math.floor((st - 1) / 5) % BIOMES.length;
 const baseHp = st => Math.round(4 * Math.pow(1.25, st - 1)), maxHp = st => baseHp(st) * (isBoss(st) ? 3 : 1), loot = st => Math.ceil(maxHp(st) * 1.2);
-const hit = s => s.lv.reduce((sum, lv, i) => sum + lv * POWER[i], 0), cost = (i, lv) => COST[i] * lv;
-const bestBuy = s => s.lv.reduce((best, lv, i) => (lv && cost(i, lv) <= s.coins && (best < 0 || POWER[i] / cost(i, lv) > POWER[best] / cost(best, s.lv[best])) ? i : best), -1);   // the most power for a coin
+const L = s => HEROES.map((_, i) => (s.lv || [])[i] || 0);   // the level of each hero, 0 if not found yet
+const power = (s, i) => HEROES[i].atk * L(s)[i], cost = (i, lv) => HEROES[i].cost * lv;
+const teamOf = s => { const lv = L(s), mine = (s.team || []).filter(i => lv[i] > 0).slice(0, 3); return mine.length ? mine : lv.map((_, i) => i).filter(i => lv[i]).sort((a, b) => power(s, b) - power(s, a)).slice(0, 3); };
+const hit = s => teamOf(s).reduce((sum, i) => sum + power(s, i), 0);
+const bestBuy = s => L(s).reduce((best, lv, i) => (lv && cost(i, lv) <= s.coins && (best < 0 || HEROES[i].atk / cost(i, lv) > HEROES[best].atk / cost(best, L(s)[best])) ? i : best), -1);   // the most power for a coin
+const boxPrice = s => 80 + 40 * (s.opened || 0);
 const today = ctx => dayOf(ctx.now, ctx.timeZone), canClaim = ctx => ctx.state.claimDay < today(ctx);
 const giftOf = (s, streak) => Math.round(baseHp(s.stage) * 4 * (1 + Math.min(streak, 7) / 7)), nextStreak = ctx => (ctx.state.claimDay === today(ctx) - 1 ? ctx.state.streak + 1 : 1);
-const fmt = (n, fine = 10) => { if (n < 1000) return String(Math.round(n)); if (n >= 1e15) return n.toExponential(1).replace("+", ""); const k = Math.floor(Math.log10(n) / 3), v = n / Math.pow(1000, k); return (v >= 100 ? Math.floor(v) : v >= 10 ? Math.floor(v * fine / 10) / (fine / 10) : Math.floor(v * fine) / fine) + " KMBT"[k]; };   // 1.84K, or with fine 1 the short 1.8K
+const fmt = (n, fine = 10) => { if (n < 1000) return String(Math.round(n)); if (n >= 1e15) return n.toExponential(1).replace("+", ""); const k = Math.floor(Math.log10(n) / 3), v = n / Math.pow(1000, k); return (v >= 100 ? Math.floor(v) : v >= 10 ? Math.floor(v * fine / 10) / (fine / 10) : Math.floor(v * fine) / fine) + " KMBT"[k]; };
 const mix = (a, b, k) => "#" + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, "0")).join("");
 const night = c => P(c, mix(c, "#0A0E2A", 0.55));   // dark mode: the same stage by night
+const anim = (value, curve = "snappy", duration = 0.35) => ({ animation: { curve, duration, value } });
 const sprite = (rows, cell, o = {}) => Dots({ data: rows.join("").split("").map(c => (c === "." ? null : o.faint ? 0.25 : PAL[c])), columns: rows[0].length, gap: 0, shape: "square", color: INK, empty: "clear", width: rows[0].length * cell, height: rows.length * cell, ...(o.label ? { label: o.label } : {}) });
+const walk = (rows, k) => (k ? [...rows.slice(0, 8), ...rows.slice(8).map(r => "." + r.slice(0, 9))] : rows);   // 2 frames: the feet step
+const at = (x, y, w, h, o, ...kids) => ZStack({ align: "topLeading", width: w, height: h, frameAlign: "topLeading", offset: { x, y }, ...o }, kids);
 const ridge = (f, n, rows) => { const d = [["M", 0, 1]]; let last = -1;   // a skyline in steps of 1 pixel, as ONE Path
   for (let i = 0; i < n; i++) { const y = 1 - Math.round(f(i, n) * rows) / rows; if (y !== last) { if (i) d.push(["L", i / n, last]); d.push(["L", i / n, y]); last = y; } }
   return [...d, ["L", 1, last], ["L", 1, 1], ["Z"]]; };
 
-// The stage: sky in bands, sun or moon, 2 ridges, ground, the party at the left and the enemy at the right. u: 1 pixel in points.
-const scene = (ctx, w, h, u, most) => {
-  const s = ctx.state, st = s.stage, B = BIOMES[biomeOf(st)], boss = isBoss(st), gh = 4 * u, sky = h - gh, n = Math.min(94, Math.round(w / u)), rows = Math.round(sky / u), r = dice(7 + biomeOf(st)), stars = [];
-  const foe = boss ? [...CROWN, ...B.px.filter(row => /[^.]/.test(row))] : B.px, fc = boss ? 1.5 * u : u, fx = w - 20 - 10 * fc - u, feet = h - gh + u;
-  const party = s.lv.map((lv, i) => i).filter(i => s.lv[i] > 0).sort((a, b) => s.lv[a] * POWER[a] - s.lv[b] * POWER[b]).slice(-most), lead = fx - 8 - 12 * u, step = party.length > 1 ? Math.min(11 * u, (lead - 20) / (party.length - 1)) : 0;
+// The stage. The land slides in when it changes, the heroes step and lunge, the enemy recoils, a slash and the damage pop up, a new enemy walks in.
+const scene = (ctx, w, h, u) => {
+  const s = ctx.state, st = s.stage, bi = biomeOf(st), B = BIOMES[bi], boss = isBoss(st), gh = 4 * u, sky = h - gh, n = Math.min(94, Math.round(w / u)), rows = Math.round(sky / u), r = dice(7 + bi), stars = [], hits = s.hits || 0, fresh = ctx.now - (s.hitAt || 0) < 60000;
+  const foe = boss ? [...CROWN, ...B.px.filter(row => /[^.]/.test(row))] : B.px, fc = boss ? 1.5 * u : u, fx = w - 20 - 10 * fc - u, feet = h - gh + u, fh = foe.length * fc;
+  const party = teamOf(s).slice().sort((a, b) => power(s, a) - power(s, b)), lead = fx - 8 - 12 * u, step = party.length > 1 ? Math.min(11 * u, (lead - 20) / (party.length - 1)) : 0;
   for (let k = 0; k < 8; k++) { const x = Math.floor(r() * n) / n, y = Math.floor(r() * rows * 0.5) / rows; stars.push(["M", x, y], ["L", x + 1 / n, y], ["L", x + 1 / n, y + 1 / rows], ["L", x, y + 1 / rows], ["Z"]); }
   const band = (from, color) => box(0, Math.round(rows * from) * u, w, sky - Math.round(rows * from) * u, Rectangle({ fill: night(color) }));
   const hill = (f, color) => box(0, 0, w, sky, Path({ d: ridge(f, n, rows), fill: night(color), width: w, height: sky }));
-  return ZStack({ align: "topLeading", width: w, height: h, label: party.map(i => HEROES[i].name).join(", ") + " against " + (boss ? "King " : "") + B.foe + " in " + B.name },
-    Rectangle({ fill: night(B.sky[0]), width: w, height: h }), band(0.4, mix(B.sky[0], B.sky[1], 0.5)), band(0.68, B.sky[1]),
-    box(0, 0, w, sky, Path({ d: stars, fill: P("#FFFFFF00", "#FFFFFFCC"), width: w, height: sky })),
-    box(Math.round(w * 0.28 / u) * u, 2 * u, 6 * u, 6 * u, ZStack({ width: 6 * u, height: 6 * u }, Rectangle({ fill: P(B.sun, "#F4F1DE"), width: 6 * u, height: 4 * u }), Rectangle({ fill: P(B.sun, "#F4F1DE"), width: 4 * u, height: 6 * u }))),
-    hill(B.f, B.far), hill(B.n, B.near),
-    box(0, sky, w, gh, Rectangle({ fill: night(B.soil) })), box(0, sky, w, u, Rectangle({ fill: night(B.edge) })),
-    party.map((i, j) => box(lead - (party.length - 1 - j) * step + (j === party.length - 1 && s.swing ? 2 * u : 0), feet - 10 * u, 10 * u, 10 * u, sprite(HEROES[i].px, u))),
-    box(fx + (s.swing ? u : 0), feet - foe.length * fc, 10 * fc, foe.length * fc, sprite(foe, fc)));
+  const dmg = pixels(String(Math.min(s.lastHit || 0, 99999)), { on: "#FFFFFF", shadow: "#1B1B2B" }), ph = 5 * u, pw = ph / dmg.rows * dmg.columns;
+  return ZStack({ align: "topLeading", frameAlign: "topLeading", width: w, height: h, label: party.map(i => HEROES[i].name).join(", ") + " against " + (boss ? "King " : "") + B.foe + " in " + B.name },
+    at(0, 0, w, h, { id: "land" + bi, transition: "push:trailing", animation: { curve: "smooth", duration: 0.8 } },
+      Rectangle({ fill: night(B.sky[0]), width: w, height: h }), band(0.4, mix(B.sky[0], B.sky[1], 0.5)), band(0.68, B.sky[1]),
+      box(0, 0, w, sky, Path({ d: stars, fill: P("#FFFFFF00", "#FFFFFFCC"), width: w, height: sky })),
+      box(Math.round(w * 0.28 / u) * u, 2 * u, 6 * u, 6 * u, ZStack({ width: 6 * u, height: 6 * u }, Rectangle({ fill: P(B.sun, "#F4F1DE"), width: 6 * u, height: 4 * u }), Rectangle({ fill: P(B.sun, "#F4F1DE"), width: 4 * u, height: 6 * u }))),
+      hill(B.f, B.far), hill(B.n, B.near), box(0, sky, w, gh, Rectangle({ fill: night(B.soil) })), box(0, sky, w, u, Rectangle({ fill: night(B.edge) }))),
+    party.map((i, j) => { const k = (hits + j) % 2, front = j === party.length - 1;
+      return at(lead - (party.length - 1 - j) * step + (front && fresh && s.swing ? 2 * u : 0), feet - 10 * u - (k ? u : 0), 10 * u, 10 * u, { id: "h" + i, transition: "move:leading", ...anim(hits) }, sprite(walk(HEROES[i].px, k), u)); }),
+    at(fx + (fresh && s.swing ? u : 0), feet - fh, 10 * fc, fh, { id: "foe" + st, transition: "move:trailing", ...anim(hits, "bouncy", 0.4) }, sprite(foe, fc)),
+    fresh ? at(fx - u, feet - fh, 10 * fc + 2 * u, fh, { id: "s" + hits, transition: "opacity", ...anim(hits, "easeOut", 0.3) }, Path({ d: s.swing ? [["M", 0, 0.1], ["L", 1, 0.9]] : [["M", 1, 0.1], ["L", 0, 0.9]], stroke: "#FFFFFF", lineWidth: u, lineCap: "square", width: 10 * fc + 2 * u, height: fh })) : null,
+    fresh && s.lastHit ? at(Math.min(fx + 5 * fc - pw / 2, w - 20 - pw), Math.max(2 * u, feet - fh - ph - 3 * u), pw, ph, { id: "d" + hits, transition: "push:bottom", ...anim(hits, "bouncy", 0.5) }, Dots({ data: dmg.data, columns: dmg.columns, gap: 0, shape: "square", empty: "clear", width: pw, height: ph, label: "Hit for " + s.lastHit })) : null,
+    canClaim(ctx) ? at(20, 2 * u, 10 * u * 0.6, 8 * u * 0.6, { transition: "scale" }, sprite(CHEST, u * 0.6, { label: "Daily gift ready" })) : null);
 };
 
 const bar = (s, w, h) => { const m = maxHp(s.stage), left = Math.max(0, m - s.dmg);
-  return ZStack({ align: "leading", width: w, height: h, clip: "capsule", label: "Enemy health" }, Rectangle({ fill: { color: INK, opacity: 0.15 }, width: w, height: h }), Rectangle({ fill: RED, width: Math.max(h, w * left / m), height: h, accentable: true })); };
+  return ZStack({ align: "leading", width: w, height: h, clip: "capsule", label: "Enemy health" }, Rectangle({ fill: { color: INK, opacity: 0.15 }, width: w, height: h }), Rectangle({ fill: RED, width: Math.max(h, w * left / m), height: h, accentable: true, ...anim(s.dmg + "/" + s.stage, "smooth", 0.4) })); };
 const coin = cell => sprite(px(".yyy. yywyy yyyyy yyyyy .yyy."), cell, { label: "Coins" });
-const purse = (s, font) => HStack({ spacing: 4 }, coin(3), t(fmt(s.coins), font, "semibold", { contentTransition: "numericText" }));
-// Small and medium: 1 round key beside Attack. The gift of the day while it waits, else the upgrade that gives the most.
-const key = ctx => { const look = { font: 17, color: INK, width: 36, height: 36, clip: "circle", border: LINE };
-  return canClaim(ctx) ? Button({ action: "claim", style: "plain" }, Icon("gift", { label: "Claim the daily gift", ...look })) : Button({ action: "upgrade", style: "plain", hidden: bestBuy(ctx.state) < 0 }, Icon("arrow-fat-up", { label: "Upgrade a hero", ...look })); };
-// A hero on the shelf: a key that buys 1 level, or the shadow of one who joins after a boss.
-const card = (ctx, i, cw) => { const s = ctx.state, lv = s.lv[i], H = HEROES[i], c = cost(i, lv), col = { spacing: 2, width: cw, height: 80 };
-  if (!lv) return VStack(col, sprite(H.px, 3, { faint: true, label: H.name + ", joins after the boss of stage " + 5 * i }), Icon("lock", { font: 17, color: muted, height: 20 }), HStack({ spacing: 2, height: 20 }, Icon("skull", { font: 17, color: muted }), second(String(5 * i), 13)));
-  return Button({ action: "upgrade", args: { i }, style: "plain", hidden: s.coins < c }, VStack({ ...col, cornerRadius: 12, border: LINE }, sprite(H.px, 3, { label: "Upgrade " + H.name }), t("Lv " + lv, 13, "semibold", { height: 16, minScale: 0.7 }), HStack({ spacing: 3, height: 20 }, coin(2), second(fmt(c, 1), 13, { minScale: 0.7 })))); };
-const gift = ctx => { const s = ctx.state;
-  return canClaim(ctx) ? quiet("Daily +" + fmt(giftOf(s, nextStreak(ctx))), "claim", undefined, { icon: "gift", font: 13, width: 128, padding: 0 })
-    : VStack({ align: "trailing", spacing: 0, width: 128, height: 32 }, t("Day " + s.streak + " streak", 13, "semibold"), second("Gift tomorrow", 13)); };
-// The 5 stages of this land as tiles: beaten, now, to come, and the boss at the end.
-const road = (ctx, w) => { const s = ctx.state, st = s.stage, first = st - (st - 1) % 5, tw = (w - 32) / 5;
-  return VStack({ align: "leading", spacing: 8 }, t("Road to the boss", 15, "semibold", { height: 18, ...LEFT }),
-    HStack({ spacing: 8, height: 40 }, [0, 1, 2, 3, 4].map(k => { const n = first + k, done = n < st, ink = n <= st ? GROUND : gray;
-      return ZStack({ width: tw, height: 40, background: n === st ? RED : done ? INK : { color: INK, opacity: 0.15 }, cornerRadius: 10 }, done ? Icon("check", { font: 17, color: ink, label: "Stage " + n + " beaten" }) : k === 4 ? Icon("skull", { font: 17, color: ink, label: "Boss, stage " + n }) : t(String(n), 15, "semibold", { color: ink })); })),
-    HStack({ height: 16 }, second(BIOMES[(biomeOf(st) + 1) % BIOMES.length].name + " from stage " + (first + 5), 13, LEFT), second((s.days[today(ctx)] || 0) + " beaten today", 13))); };
+const purse = (s, font) => HStack({ spacing: 4 }, coin(font > 13 ? 3 : 2.4), t(fmt(s.coins), font, "semibold", { contentTransition: "numericText" }));
+const round = (icon, label, action, args, o = {}) => Button({ action, args, style: "plain" }, Icon(icon, { label, font: 17, color: INK, width: 32, height: 32, clip: "circle", border: LINE, ...o }));
+const viewOf = ctx => (ctx.state.view || {})[ctx.family] || (ctx.family === "medium" ? "battle" : "team");
+const order = s => { const lv = L(s); return HEROES.map((_, i) => i).sort((a, b) => (lv[b] > 0) - (lv[a] > 0) || power(s, b) - power(s, a) || HEROES[b].r - HEROES[a].r); };
+// A hero row: the sprite, its name, level and stats, then team and upgrade keys.
+const row = (ctx, i, rh) => { const s = ctx.state, lv = L(s)[i], H = HEROES[i], own = lv > 0, inTeam = teamOf(s).includes(i), c = cost(i, lv || 1);
+  return HStack({ spacing: 8, height: rh, maxWidth: "infinity" }, sprite(walk(H.px, (s.hits || 0) % 2 && inTeam ? 1 : 0), 2.4, { faint: !own, label: H.name }),
+    VStack({ align: "leading", spacing: 2, ...LEFT }, t(own ? H.name + " \u00B7 Lv " + lv : H.name, 13, "semibold", { contentTransition: "numericText" }), second(own ? "ATK " + fmt(power(s, i)) + " \u00B7 " + RARE[H.r] : RARE[H.r] + " \u00B7 in boxes", 13, { color: own ? gray : RCOL[H.r] })),
+    Button({ action: "team", args: { i }, style: "plain", hidden: !own }, Icon(inTeam ? "check-circle" : "plus-circle", { font: 17, style: inTeam ? "fill" : undefined, color: INK, width: 32, height: 32, label: (inTeam ? "In the team: " : "Add to the team: ") + H.name, effect: { value: inTeam } })),
+    Button({ action: "upgrade", args: { i }, style: "plain", hidden: !own || s.coins < c }, HStack({ spacing: 3, height: 32, padding: { horizontal: 8 }, border: LINE, clip: "capsule", label: "Upgrade " + H.name + " for " + fmt(c) + " coins" }, coin(2), t(fmt(c, 1), 13, "semibold")))); };
+const heroList = (ctx, rh, pad) => { const s = ctx.state, found = L(s).filter(Boolean).length;
+  return List({ id: "heroes", spacing: 0 }, Header({ height: 32, padding: { trailing: pad } }, t("Heroes \u00B7 " + found + " of " + HEROES.length, 15, "semibold", { maxWidth: "infinity", frameAlign: "leading", minScale: 0.8 })), order(s).map(i => row(ctx, i, rh))); };
+// The team: 3 cards with stats, and the best upgrade.
+const teamTab = (ctx, w, C) => { const s = ctx.state, team = teamOf(s), cw = (w - 16) / 3, cell = C > 150 ? 5 : 2.4, b = bestBuy(s);
+  const card = k => { const i = team[k]; if (i == null) return VStack({ spacing: 2, width: cw, height: 10 * cell + 36 }, Icon("plus", { font: 17, color: muted, label: "Empty team slot" }), second("Open slot", 13));
+    return VStack({ spacing: 2, width: cw, id: "c" + i, transition: "push:bottom", ...anim(i, "smooth", 0.5) }, sprite(walk(HEROES[i].px, ((s.hits || 0) + k) % 2), cell, { label: HEROES[i].name }), t(HEROES[i].name, 13, "semibold", { height: 16 }), second("Lv " + L(s)[i] + " \u00B7 ATK " + fmt(power(s, i)), 13, { height: 16, minScale: 0.7 })); };
+  return VStack({ spacing: 6, width: w, height: C }, HStack({ spacing: 8 }, [0, 1, 2].map(card)), Spacer({ minLength: 0 }),
+    C > 150 ? second(canClaim(ctx) ? "Daily gift: comes with your next tap" : "Daily gift: day " + s.streak + " streak", 13, { height: 16, ...LEFT }) : null,
+    HStack({ height: 32 }, second("Team power " + fmt(hit(s)), 13, { contentTransition: "numericText", ...LEFT }),
+      Button({ action: "upgrade", style: "plain", hidden: b < 0 }, HStack({ spacing: 4, height: 32, padding: { horizontal: 12 }, border: LINE, clip: "capsule", label: "Upgrade the best buy" }, Icon("arrow-fat-up", { font: 17, color: INK }), t(b < 0 ? "Upgrade" : HEROES[b].name + " \u00B7 " + fmt(cost(b, L(s)[b]), 1), 13, "semibold"))))); };
+// The loot box: open one you have, or buy one. What came out jumps up in its place.
+const lootTab = (ctx, w, C, pad = 0) => { const s = ctx.state, rv = s.reveal, price = boxPrice(s), boxes = s.boxes || 0, can = boxes > 0 || s.coins >= price, cell = Math.min(8, Math.floor((C - 8) / 10));
+  return HStack({ spacing: 16, width: w, height: C },
+    ZStack({ width: 10 * cell, height: 10 * cell, id: "r" + (rv ? rv.n : 0), transition: "scale", ...anim(rv ? rv.n : 0, "bouncy", 0.7) }, rv ? sprite(HEROES[rv.i].px, cell, { label: HEROES[rv.i].name }) : sprite(CHEST, cell, { label: "Loot box" })),
+    VStack({ align: "leading", spacing: 4, ...FULL, frameAlign: "leading" },
+      t(rv ? (rv.isNew ? "New hero!" : "Level up!") : "Loot box", 15, "semibold", { padding: { trailing: pad } }),
+      second(rv ? HEROES[rv.i].name + " \u00B7 " + RARE[HEROES[rv.i].r] : "A random hero", 13, rv ? { color: RCOL[HEROES[rv.i].r] } : {}),
+      second(count(boxes, "box", "boxes") + " to open", 13, { contentTransition: "numericText" }), Spacer({ minLength: 0 }),
+      Button({ action: "open", style: "plain", hidden: !can }, t(boxes ? "Open box" : "Buy box \u00B7 " + fmt(price), 15, "semibold", { color: GROUND, background: INK, height: 36, maxWidth: "infinity", clip: "capsule", margin: { trailing: -4, bottom: -4 } })))); };
+const stats = (ctx, w) => { const s = ctx.state, st = s.stage, boss = isBoss(st), m = maxHp(st), left = Math.max(0, m - s.dmg), name = (boss ? "King " : "") + BIOMES[biomeOf(st)].foe;
+  return VStack({ spacing: 6 }, HStack({ height: 20 }, t("Stage " + st + " \u00B7 " + name, 15, "semibold", { minScale: 0.8, ...LEFT }), purse(s, 15)), bar(s, w, 8),
+    HStack({ height: 16 }, second(s.note || (boss ? fmt(left) + " HP, " + (BOSS_TAPS - s.taps) + " hits left" : fmt(left) + " of " + fmt(m) + " HP"), 13, { minScale: 0.8, ...LEFT }), second(fmt(hit(s)) + " per hit", 13, { contentTransition: "numericText" }))); };
+const tabs = ctx => HStack({ spacing: 8, height: 32, margin: { horizontal: -4 } }, [["team", "Team"], ["heroes", "Heroes"], ["loot", "Loot" + ((ctx.state.boxes || 0) ? " \u00B7 " + ctx.state.boxes : "")]].map(([v, label]) => { const on = viewOf(ctx) === v;
+  return Button({ action: "view", args: { v }, style: "plain" }, t(label, 13, "semibold", { label: label + (on ? ", shown" : ""), color: on ? GROUND : INK, height: 32, maxWidth: "infinity", clip: "capsule", ...(on ? { background: INK } : { border: LINE }) })); }));
+const content = (ctx, w, C) => { const v = viewOf(ctx);
+  return v === "heroes" ? heroList(ctx, (C - 32) / Math.max(1, Math.floor((C - 32) / 36)), 0) : v === "loot" ? lootTab(ctx, w, C) : teamTab(ctx, w, C); };
+const daily = ctx => { const s = ctx.state; if (!canClaim(ctx)) return; const streak = nextStreak(ctx), gain = giftOf(s, streak); s.streak = streak; s.claimDay = today(ctx); s.coins += gain; s.boxes = (s.boxes || 0) + 1; s.note = "Gift +" + fmt(gain); };
+const prep = ctx => { const s = ctx.state; s.lv = L(s); s.team = teamOf(s); s.boxes = s.boxes ?? 1; s.view = s.view || {}; daily(ctx); };
 
 widget = {
   layout: 2,
-  initialState: { stage: 1, dmg: 0, taps: 0, coins: 0, lv: [1, 0, 0, 0, 0, 0], swing: 0, note: "", claimDay: 0, streak: 0, days: {} },
+  initialState: { stage: 1, dmg: 0, taps: 0, coins: 0, lv: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], swing: 0, note: "", claimDay: 0, streak: 0, days: {}, hits: 0, hitAt: 0, lastHit: 0, team: null, boxes: 1, opened: 0, reveal: null, view: {} },
   refreshMinutes: 720,
-  timeline(ctx) { return midnights(ctx.now); },   // the gift of the day comes at midnight
+  timeline(ctx) { const s = ctx.state, out = midnights(ctx.now).map(e => e.at);   // the gift of the day comes at midnight, the slash and the damage fade
+    if ((s.hitAt || 0) + 60000 > ctx.now) out.push(s.hitAt + 61000);
+    return [...new Set(out)].filter(at => at > ctx.now).sort((a, b) => a - b).map(at => ({ at, state: {} })); },
   extraWide: ctx => widget.render(ctx),
+  leftOut: { small: ["upgrade", "team", "open", "view"] },   // small is the battle alone, the rest is in medium and up
   actions: {
-    attack(ctx) { const s = ctx.state, st = s.stage, boss = isBoss(st), day = today(ctx);
-      s.swing = s.swing ? 0 : 1; s.dmg += hit(s); s.note = "";
-      if (s.dmg >= maxHp(st)) { const gain = loot(st), h = st / 5; s.coins += gain; s.note = "+" + fmt(gain) + " coins";
-        if (boss && h < HEROES.length && !s.lv[h]) { s.lv[h] = 1; s.note = HEROES[h].name + " joined"; }
+    attack(ctx) { prep(ctx); const s = ctx.state, st = s.stage, boss = isBoss(st), day = today(ctx), dmg = hit(s);
+      s.swing = s.swing ? 0 : 1; s.hits = (s.hits || 0) + 1; s.hitAt = ctx.now; s.lastHit = dmg; s.dmg += dmg; if (!/^Gift/.test(s.note) || s.hits > 1) s.note = s.note && /^Gift/.test(s.note) && ctx.now - s.claimAt < 1000 ? s.note : "";
+      if (s.dmg >= maxHp(st)) { const gain = loot(st); s.coins += gain; s.note = "+" + fmt(gain) + " coins";
+        if (boss) { s.boxes++; s.note = "+" + fmt(gain) + ", 1 box"; }
         s.days = Object.fromEntries(Object.entries({ ...s.days, [day]: (s.days[day] || 0) + 1 }).filter(([d]) => d > day - 14));   // the log by day
         s.stage = Math.min(999, st + 1); s.dmg = 0; s.taps = 0;
       } else if (boss && ++s.taps >= BOSS_TAPS) { s.stage = st - 1; s.dmg = 0; s.taps = 0; s.note = "Boss escaped"; } },   // back 1 stage to earn coins
-    upgrade(ctx, args) { const s = ctx.state, i = args?.i ?? bestBuy(s); if (!(i >= 0) || !s.lv[i]) return; const c = cost(i, s.lv[i]); if (s.coins < c) return;
-      s.coins -= c; s.lv[i]++; s.note = HEROES[i].name + " level " + s.lv[i]; },
-    claim(ctx) { const s = ctx.state; if (!canClaim(ctx)) return; const streak = nextStreak(ctx), gain = giftOf(s, streak);
-      s.streak = streak; s.claimDay = today(ctx); s.coins += gain; s.note = "Gift +" + fmt(gain) + " coins"; },
+    upgrade(ctx, args) { prep(ctx); const s = ctx.state, i = args?.i ?? bestBuy(s); if (!(i >= 0) || !s.lv[i]) return; const c = cost(i, s.lv[i]); if (s.coins < c) return;
+      s.coins -= c; s.lv[i]++; s.note = HEROES[i].name + " Lv " + s.lv[i]; },
+    team(ctx, args) { prep(ctx); const s = ctx.state, i = args?.i; if (!s.lv[i]) return; const at = s.team.indexOf(i);
+      if (at >= 0) { if (s.team.length > 1) s.team.splice(at, 1); return; }
+      if (s.team.length < 3) s.team.push(i); else { const weak = s.team.reduce((w, j, k) => (power(s, j) < power(s, s.team[w]) ? k : w), 0); s.team[weak] = i; }   // a full team swaps out its weakest
+      s.note = HEROES[i].name + " joined"; },
+    open(ctx) { prep(ctx); const s = ctx.state, price = boxPrice(s); if (s.boxes > 0) s.boxes--; else if (s.coins >= price) s.coins -= price; else return;
+      s.opened = (s.opened || 0) + 1; const r = dice(s.opened * 7919 + s.stage * 104729 + 13); r(); const roll = r(), rar = roll < 0.62 ? 0 : roll < 0.92 ? 1 : 2, pool = HEROES.map((_, i) => i).filter(i => HEROES[i].r === rar), i = pool[Math.floor(r() * pool.length)];
+      const isNew = !s.lv[i]; s.lv[i]++; if (isNew && s.team.length < 3) s.team.push(i);
+      s.reveal = { i, isNew, n: s.opened }; s.note = isNew ? HEROES[i].name + " found" : HEROES[i].name + " Lv " + s.lv[i]; },
+    view(ctx, args) { prep(ctx); ctx.state.view[ctx.family] = args?.v || "team"; },
   },
   render(ctx) {
-    const W = ctx.width, H = ctx.height, f = ctx.family, s = ctx.state, st = s.stage, boss = isBoss(st), m = maxHp(st), left = Math.max(0, m - s.dmg), hits = BOSS_TAPS - s.taps;
-    const root = { ...base, fullBleed: true, padding: 0, spacing: 0 }, name = (boss ? "King " : "") + BIOMES[biomeOf(st)].foe;
-    const attack = main("Attack", "attack", undefined, { height: 36, maxWidth: "infinity", padding: { horizontal: 8 } });
+    const W = ctx.width, H = ctx.height, f = ctx.family, s = ctx.state, st = s.stage, boss = isBoss(st), m = maxHp(st), left = Math.max(0, m - s.dmg), v = viewOf(ctx);
+    const bleed = { ...base, fullBleed: true, padding: 0, spacing: 0 }, attack = (w, h, ...kids) => ZStack({ width: w, height: h }, kids, Button({ action: "attack", style: "plain" }, Rectangle({ fill: { color: "#FFFFFF", opacity: 0.01 }, width: w - 16, height: h - 16, label: "Attack" })));   // a tap anywhere on the stage attacks: a clear key over it, 8 pt in
     if (f === "small")
-      return VStack(root, scene(ctx, W, 68, 3, 1),
-        VStack({ spacing: 8, padding: { horizontal: 20, top: 8, bottom: 16 }, ...FULL },
-          VStack({ spacing: 4 }, HStack({ height: 16 }, t((boss ? "Boss " : "Stage ") + st, 13, "semibold", LEFT), second(boss ? hits + " hits" : fmt(left) + " HP", 13)), bar(s, W - 40, 6)),
-          HStack({ spacing: 8, height: 36, margin: { horizontal: -4 } }, key(ctx), attack)));
-    if (f === "medium") { const sw = Math.round(W / 2), cw = W - sw - 36;
-      return HStack(root, scene(ctx, sw, H, 4, 2),
-        VStack({ align: "leading", spacing: 5, padding: { leading: 16, trailing: 20, top: 20, bottom: 16 }, ...FULL },
-          HStack({ height: 20 }, second("Stage " + st, 15, LEFT), purse(s, 15)),
-          t(name, 17, "semibold", { height: 20, minScale: 0.8, ...LEFT }), bar(s, cw, 6),
-          second(s.note || (boss ? hits + " hits left" : fmt(left) + " of " + fmt(m) + " HP"), 13, { height: 16, minScale: 0.8, ...LEFT }),
-          Spacer({ minLength: 0 }), HStack({ spacing: 8, height: 36, margin: { trailing: -4 } }, key(ctx), attack))); }
-    const wide = f === "extraWide", tall = f === "extraLarge", gap = tall ? 12 : 10, w = wide ? W - Math.round(W / 2) - 36 : W - 40;
-    const panel = [
-      VStack({ spacing: 6 }, HStack({ height: 20 }, t("Stage " + st + " \u00B7 " + name, 15, "semibold", { minScale: 0.8, ...LEFT }), purse(s, 15)), bar(s, w, 8),
-        HStack({ height: 16 }, second(s.note || (boss ? fmt(left) + " HP, " + hits + " hits left" : fmt(left) + " of " + fmt(m) + " HP"), 13, LEFT), second(fmt(hit(s)) + " per hit", 13))),
-      HStack({ spacing: 6, height: 80, margin: { horizontal: -4 } }, HEROES.map((hero, i) => card(ctx, i, (w - 22) / 6))),
-      wide || tall ? road(ctx, w) : null, Spacer({ minLength: 0 }),
-      HStack({ spacing: 8, height: 44, margin: { horizontal: -4 } }, main("Attack", "attack", undefined, { icon: "sword", height: 44, maxWidth: "infinity" }), gift(ctx))];
-    if (wide) return HStack(root, scene(ctx, Math.round(W / 2), H, 6, 6), VStack({ spacing: gap, padding: { leading: 16, trailing: 20, top: 20, bottom: 16 }, ...FULL }, panel));
-    return VStack(root, scene(ctx, W, tall ? 200 : 120, tall ? 5 : 4, 6), VStack({ spacing: gap, padding: { horizontal: 20, top: gap, bottom: 16 }, ...FULL }, panel));
+      return VStack(bleed, attack(W, H, VStack({ spacing: 0, ...FULL }, scene(ctx, W, 106, 3),
+        VStack({ spacing: 4, padding: { horizontal: 20, top: 8, bottom: 16 }, ...FULL }, HStack({ height: 16 }, t((boss ? "Boss " : "Stage ") + st, 13, "semibold", LEFT), second(boss ? (BOSS_TAPS - s.taps) + " hits" : fmt(left) + " HP", 13)), bar(s, W - 40, 6)))));
+    if (f === "medium") { const w = W - 40, h = H - 40, back = round("x", "Back to the battle", "view", { v: "battle" });
+      if (v === "heroes") return VStack({ ...base, spacing: 0 }, ZStack({ align: "topTrailing", ...FULL }, heroList(ctx, (h - 32) / 2, 40), back));
+      if (v === "loot") return VStack({ ...base, spacing: 0 }, ZStack({ align: "topTrailing", ...FULL }, lootTab(ctx, w, h, 40), back));
+      const sw = 190, cw = W - sw - 34, name = (boss ? "King " : "") + BIOMES[biomeOf(st)].foe;
+      return HStack(bleed, attack(sw, H, scene(ctx, sw, H, 4)),
+        VStack({ align: "leading", spacing: 4, padding: { leading: 14, trailing: 20, top: 20, bottom: 16 }, ...FULL },
+          HStack({ height: 16 }, second((boss ? "Boss " : "Stage ") + st, 13, LEFT), purse(s, 13)), t(name, 15, "semibold", { height: 18, minScale: 0.8, ...LEFT }), bar(s, cw, 6),
+          second(s.note || (boss ? (BOSS_TAPS - s.taps) + " hits left" : fmt(left) + " HP"), 13, { height: 16, minScale: 0.8, ...LEFT }), Spacer({ minLength: 0 }),
+          HStack({ spacing: 8, height: 32, margin: { leading: -4, bottom: -4 } }, round("users", "Heroes", "view", { v: "heroes" }), round("package", "Loot, " + count(s.boxes || 0, "box", "boxes"), "view", { v: "loot" }), Spacer({ minLength: 0 })))); }
+    if (f === "extraWide") { const sw = Math.round(W / 2), w = W - sw - 40;
+      return HStack(bleed, attack(sw, H, scene(ctx, sw, H, 6)), VStack({ spacing: 10, padding: { horizontal: 20, top: 20, bottom: 16 }, ...FULL }, stats(ctx, w), tabs(ctx), content(ctx, w, H - 144))); }
+    const tall = f === "extraLarge", SH = tall ? 200 : 120, w = W - 40;
+    return VStack(bleed, attack(W, SH, scene(ctx, W, SH, tall ? 5 : 4)), VStack({ spacing: 10, padding: { horizontal: 20, top: 10, bottom: 16 }, ...FULL }, stats(ctx, w), tabs(ctx), content(ctx, w, H - SH - 134)));
   },
 };
