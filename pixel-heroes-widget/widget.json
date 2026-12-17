@@ -1,18 +1,26 @@
-{"skill": "94bc71aa.985afd7f", "harness": "1.1", 
-  "name": "Pixel Tap Heroes",
-  "prompt": "Create a widget for my iPhone, make little pixel characters I can collect and upgrade and do little tap battles to progress through beautifully designed stage pixel art with mini boss battles and daily rewards. Make the pixel sprite art more dynamic, make the attack button anywhere on the screen, let me open lootboxes to get new characters, swap characters out and view character stats, almost like a full game. Make it as detailed and in depth as possible for a widget game, and add mechanics that reward coming back to play every day to check on my team",
-  "look": {
-    "level": 4,
-    "style": "Plain Score Card",
-    "idea": "which stage and enemy, health left, coins, my team",
-    "hero": "a pixel stage with the team facing the enemy",
-    "archetype": "picture",
-    "palette": "white card with ink text and a red health bar, pixel stages in each land's colors, a near-black card and night stages in dark mode",
-    "type": "default"
-  },
-  "hosts": [],
-  "location": false,
-  "settings": [],
-  "connector": null,
-  "updates": [{ "kind": "clock", "origin": "inferred", "every": 240 }]
+{
+ "skill": "94bc71aa.35e66d56",
+ "harness": "1.1",
+ "name": "Pixel Tap Heroes",
+ "prompt": "Create a widget for my iPhone, make little pixel characters I can collect and upgrade and do little tap battles to progress through beautifully designed stage pixel art with mini boss battles and daily rewards. Make the pixel sprite art more dynamic, make the attack button anywhere on the screen, let me open lootboxes to get new characters, swap characters out and view character stats, almost like a full game. Make it as detailed and in depth as possible for a widget game, and add mechanics that reward coming back to play every day to check on my team. Let me tap heroes to open their stat page with an equip option, get gear from loot boxes, have 50 heroes with Legendary heroes and 3 Mythic heroes, rarities up to Mythic for everything. Mythic is super rare: 5-25% in chests from large bosses. Golden chests cost 20x a normal chest with up to 3% Mythic, Cosmic chests drop at random with 10% Mythic and 50% Legendary, normal chests roll items too. Let me tap as fast as possible, and add auto fighting that is much slower than tapping but works while I sleep",
+ "look": {
+  "level": 4,
+  "style": "Plain Score Card",
+  "idea": "which stage and enemy, health left, coins, my team",
+  "hero": "a pixel stage with the team facing the enemy",
+  "archetype": "picture",
+  "palette": "white card with ink text and a red health bar, pixel stages in each land's colors, a near-black card and night stages in dark mode",
+  "type": "default"
+ },
+ "hosts": [],
+ "location": false,
+ "settings": [],
+ "connector": null,
+ "updates": [
+  {
+   "kind": "clock",
+   "origin": "inferred",
+   "every": 240
+  }
+ ]
 }
