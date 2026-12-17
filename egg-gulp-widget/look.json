@@ -1,0 +1,56 @@
+{
+  "level": 4,
+  "use": "personal",
+  "core": "a hungry creature, eggs in the basket, coins, a Buy egg tap and a Feed tap, eggs eaten in all",
+  "asked": "super simple art, you just buy eggs and feed him the eggs",
+  "theme": false,
+  "build": "pet",
+  "things": ["egg", "egg carton", "open mouth", "coin", "price tag", "round belly"],
+  "ideas": [
+    {
+      "name": "Big Mouth Blob",
+      "body": "one round tomato-red creature with two dot eyes and a wide mouth on mint, white ovals for eggs",
+      "holds": "the mouth opens when he is hungry, the row of ovals is the eggs in the basket",
+      "detail": "no arms, no shading, no scenery",
+      "own": false,
+      "ground": "#BDEFD3 #0E3B26 #FF5A4F #FFFFFF, dark #0F2A1E",
+      "type": "rounded",
+      "rows": "a day with its count of eggs",
+      "fit": 5
+    },
+    {
+      "name": "Egg Carton",
+      "body": "a carton of twelve round cups on sky blue, a white egg in each filled cup",
+      "holds": "each filled cup is one egg in the basket, the empty cups wait",
+      "detail": "the creature is only a small face beside the carton",
+      "own": true,
+      "ground": "#BFE3FF #0B2E4F #FFFFFF #FFB703, dark #0A2238",
+      "type": "rounded",
+      "rows": "a day with its count of eggs",
+      "fit": 4
+    },
+    {
+      "name": "Belly Meter",
+      "body": "a tall rounded belly shape in coral on deep navy that fills from the bottom",
+      "holds": "the fill is the eggs eaten today, a face sits on top",
+      "detail": "no basket drawn, eggs are a number",
+      "own": false,
+      "ground": "#14213D #FFFFFF #FF7A59 #FCA311, dark #0C1526",
+      "type": "rounded",
+      "rows": "a day with its count of eggs",
+      "fit": 3
+    },
+    {
+      "name": "Plain Egg Count",
+      "body": "a white card with ink text, the count of eggs eaten large, one yolk-yellow egg mark",
+      "holds": "the number is the eggs eaten, small ovals are the basket",
+      "detail": "the creature is a tiny face only",
+      "own": false,
+      "ground": "#FFFFFF #14161A #6B7280 #E8A400, dark #121419",
+      "type": "default",
+      "rows": "a day with its count of eggs",
+      "fit": 3,
+      "calm": true
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{"skill": "90c5cee9.9afbb9b2", "harness": "1.1", 
+  "name": "Gulp Eats Eggs",
+  "prompt": "A widget game with super simple art where you just buy eggs and feed him the eggs",
+  "look": {
+    "level": 4,
+    "style": "Egg Carton",
+    "idea": "eggs eaten, eggs in the carton, coins",
+    "hero": "a carton of twelve cups beside Gulp's round face",
+    "archetype": "dots",
+    "palette": "sky blue with navy ink, white eggs on a deeper blue carton, a yolk yellow Gulp; deep navy with pale ink in dark mode",
+    "type": "default"
+  },
+  "hosts": [],
+  "location": false,
+  "settings": [],
+  "connector": null,
+  "updates": [{ "kind": "clock", "origin": "inferred", "every": 30 }]
+}
