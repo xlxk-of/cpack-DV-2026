@@ -36,13 +36,14 @@ const today = ctx => dayOf(ctx.now, ctx.timeZone);
 const coinsAt = ctx => { const s = ctx.state; return s.at ? Math.min(CAP, s.coins + Math.floor((ctx.now - s.at) / RATE)) : s.coins; };
 const settle = ctx => { const s = ctx.state, c = coinsAt(ctx); s.at = !s.at || c >= CAP ? ctx.now : s.at + (c - s.coins) * RATE; s.coins = c; };   // the coins that time brought go into the purse
 
-// Gulp: 1 round body, 2 eyes, 1 mouth. Open while he waits, shut while he chews.
 const rim = w => Math.min(2.5, w * 0.12);   // the drawn line around a shape: a darker copy under it, never a stroke
-const gulp = (d, chewing) => ZStack({ width: d * 1.2, height: d, label: chewing ? "Gulp is chewing" : "Gulp with his mouth open" },
-  RoundedRectangle({ radius: d * 0.42, fill: NAVY, width: d * 1.2, height: d }),
-  RoundedRectangle({ radius: d * 0.42 - rim(d), fill: YOLK, width: d * 1.2 - 2 * rim(d), height: d - 2 * rim(d), accentable: true }),
-  [-1, 1].map(side => Circle({ fill: NAVY, width: d * 0.13, height: d * 0.13, offset: { x: side * d * 0.26, y: -d * 0.17 } })),
-  chewing ? Capsule({ fill: NAVY, width: d * 0.36, height: d * 0.08, offset: { x: 0, y: d * 0.2 } }) : Ellipse({ fill: NAVY, width: d * 0.4, height: d * 0.34, offset: { x: 0, y: d * 0.17 } }));
+// He stands on 2 stub legs and stares with half-shut eyes and a flat mouth. Only an egg opens the mouth.
+const gulp = (d, eating) => { const b = d * 0.84, up = -d * 0.08, k = rim(d), leg = side => [Capsule({ fill: NAVY, width: d * 0.16, height: d * 0.3, offset: { x: side * d * 0.25, y: d * 0.35 } }), Capsule({ fill: YOLK, width: d * 0.16 - 2 * k, height: d * 0.3 - 2 * k, offset: { x: side * d * 0.25, y: d * 0.35 } })];
+  return ZStack({ width: d * 1.2, height: d, label: eating ? "Gulp gulps an egg down" : "Gulp stares, deadpan" }, leg(-1), leg(1),
+    RoundedRectangle({ radius: b * 0.42, fill: NAVY, width: d * 1.2, height: b, offset: { x: 0, y: up } }),
+    RoundedRectangle({ radius: b * 0.42 - k, fill: YOLK, width: d * 1.2 - 2 * k, height: b - 2 * k, offset: { x: 0, y: up }, accentable: true }),
+    [-1, 1].map(side => Path({ d: [["M", 0, 0], ["L", 1, 0], ["A", 0.5, 0, 1, 0, 180], ["Z"]], fill: NAVY, width: d * 0.2, height: d * 0.1, offset: { x: side * d * 0.26, y: up - b * 0.14 } })),   // a half disc: the lid is down
+    eating ? Ellipse({ fill: NAVY, width: d * 0.36, height: d * 0.28, offset: { x: 0, y: up + b * 0.2 } }) : Capsule({ fill: NAVY, width: d * 0.3, height: d * 0.07, offset: { x: 0, y: up + b * 0.2 } })); };
 // The carton: 12 cups, a white egg in each full one.
 const carton = (s, cols, w, eh, gap, pad, o = {}) => VStack({ spacing: gap, padding: pad, background: WELL, cornerRadius: 16, label: s.eggs + " of " + CUPS + " eggs in the carton", ...o },
   Array.from({ length: CUPS / cols }, (_, r) => HStack({ spacing: gap }, Array.from({ length: cols }, (_, c) => { const cw = (w - 2 * pad - (cols - 1) * gap) / cols;   // an empty cup is a flat dip, as wide as an egg
