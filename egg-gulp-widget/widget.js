@@ -26,7 +26,8 @@ const system = ({ ground = { light: "#FFFFFF", dark: "#1F1F1F" }, well = { light
 // The game: an egg costs 1 coin, Gulp eats what is in the carton. Coins come back with time, 1 in 5 minutes, up to 24.
 const P = (light, dark) => ({ light, dark }), LEFT = { maxWidth: "infinity", frameAlign: "leading" };
 const GROUND = P("#BFE3FF", "#0A2238"), INK = P("#0B2E4F", "#E3F2FF"), WELL = P("#6FB3EA", "#16406A"), YOLK = "#FFB703", NAVY = "#0B2E4F", INK25 = { color: INK, opacity: 0.25 };
-const { t, second, gray, root: base } = system({ ground: GROUND, well: WELL, ink: INK, gray: P("#0B2E4FB3", "#E3F2FFB3"), muted: P("#0B2E4F9E", "#E3F2FF8C") });
+const { t: T, gray, root: base } = system({ ground: GROUND, well: WELL, ink: INK, gray: P("#0B2E4FB3", "#E3F2FFB3"), muted: P("#0B2E4F9E", "#E3F2FF8C") });
+const t = (s, font, weight, o = {}) => T(s, font, weight, { design: "monospaced", ...o }), second = (s, font = 15, o = {}) => t(s, font, "regular", { color: gray, ...o });   // blocky type for the words, the large count keeps the plain face
 const CUPS = 12, CAP = 24, RATE = 5 * 60000, TITLES = [[0, "Peckish"], [10, "Snacker"], [25, "Muncher"], [50, "Big eater"], [100, "Bottomless"], [250, "Egg legend"]];
 const rank = n => TITLES.reduce((k, [from], i) => (n >= from ? i : k), 0);
 const next = (n, unit = "") => { const up = TITLES[rank(n) + 1]; return up ? up[1] + " at " + up[0] + unit : "Top title reached"; };
@@ -36,14 +37,16 @@ const coinsAt = ctx => { const s = ctx.state; return s.at ? Math.min(CAP, s.coin
 const settle = ctx => { const s = ctx.state, c = coinsAt(ctx); s.at = !s.at || c >= CAP ? ctx.now : s.at + (c - s.coins) * RATE; s.coins = c; };   // the coins that time brought go into the purse
 
 // Gulp: 1 round body, 2 eyes, 1 mouth. Open while he waits, shut while he chews.
+const rim = w => Math.min(2.5, w * 0.12);   // the drawn line around a shape: a darker copy under it, never a stroke
 const gulp = (d, chewing) => ZStack({ width: d * 1.2, height: d, label: chewing ? "Gulp is chewing" : "Gulp with his mouth open" },
-  RoundedRectangle({ radius: d * 0.42, fill: YOLK, width: d * 1.2, height: d, accentable: true }),
+  RoundedRectangle({ radius: d * 0.42, fill: NAVY, width: d * 1.2, height: d }),
+  RoundedRectangle({ radius: d * 0.42 - rim(d), fill: YOLK, width: d * 1.2 - 2 * rim(d), height: d - 2 * rim(d), accentable: true }),
   [-1, 1].map(side => Circle({ fill: NAVY, width: d * 0.13, height: d * 0.13, offset: { x: side * d * 0.26, y: -d * 0.17 } })),
   chewing ? Capsule({ fill: NAVY, width: d * 0.36, height: d * 0.08, offset: { x: 0, y: d * 0.2 } }) : Ellipse({ fill: NAVY, width: d * 0.4, height: d * 0.34, offset: { x: 0, y: d * 0.17 } }));
 // The carton: 12 cups, a white egg in each full one.
 const carton = (s, cols, w, eh, gap, pad, o = {}) => VStack({ spacing: gap, padding: pad, background: WELL, cornerRadius: 16, label: s.eggs + " of " + CUPS + " eggs in the carton", ...o },
   Array.from({ length: CUPS / cols }, (_, r) => HStack({ spacing: gap }, Array.from({ length: cols }, (_, c) => { const cw = (w - 2 * pad - (cols - 1) * gap) / cols;   // an empty cup is a flat dip, as wide as an egg
-    return ZStack({ width: cw, height: eh }, r * cols + c < s.eggs ? Ellipse({ fill: "#FFFFFF", width: cw, height: eh }) : Ellipse({ fill: { color: INK, opacity: 0.25 }, width: cw, height: Math.min(eh, cw) * 0.45 })); }))));
+    return ZStack({ width: cw, height: eh }, r * cols + c < s.eggs ? [Ellipse({ fill: NAVY, width: cw, height: eh }), Ellipse({ fill: "#FFFFFF", width: cw - 2 * rim(cw), height: eh - 2 * rim(cw) })] : Ellipse({ fill: { color: INK, opacity: 0.25 }, width: cw, height: Math.min(eh, cw) * 0.45 })); }))));
 const press = (label, action, off, o = {}) => Button({ action, style: "plain", hidden: off }, t(label, 15, "semibold", { color: o.quiet ? INK : GROUND, height: o.height || 40, maxWidth: "infinity", clip: "capsule", ...(o.quiet ? { border: { color: { color: INK, opacity: 0.25 }, width: 1 }, width: o.width } : { background: INK }) }));
 // The week as 7 columns: a dot for a day with no egg, a bar that grows out of it.
 const week = (ctx, w, bh) => { const s = ctx.state, now = today(ctx), days = weekOf(now), most = Math.max(1, ...days.map(d => s.days[d] || 0)), labels = weekdayLabels(ctx.locale), bw = 12;
@@ -69,7 +72,7 @@ widget = {
   },
   render(ctx) {
     const W = ctx.width, f = ctx.family, s = ctx.state, coins = coinsAt(ctx), chewing = ctx.now - s.fedAt < 60000, free = coins < 1 && s.eggs < 1, full = s.eggs >= CUPS, noBuy = full || (coins < 1 && !free), w = W - 40;
-    const eaten = (font, o = {}) => t(fmt(s.eaten), font, "bold", { contentTransition: "numericText", minScale: 0.8, ...o }), purse = second(count(coins, "coin"), 13);
+    const eaten = (font, o = {}) => T(fmt(s.eaten), font, "bold", { contentTransition: "numericText", minScale: 0.8, ...o }), purse = second(count(coins, "coin"), 13);
     if (f === "small")
       return VStack({ ...base, spacing: 0 },
         HStack({ spacing: 10, height: 44, maxWidth: "infinity" }, gulp(40, chewing), VStack({ align: "leading", spacing: 0, ...LEFT }, second("Eaten", 15), eaten(20, { height: 26 }))),
@@ -77,16 +80,16 @@ widget = {
         HStack({ spacing: 8, height: 36, margin: { horizontal: -4, bottom: -4 } },
           Button({ action: "buy", style: "plain", hidden: noBuy }, Icon("plus", { label: free ? "Take a free egg" : "Buy an egg for 1 coin", font: 17, weight: "semibold", color: INK, width: 36, height: 36, clip: "circle", border: { color: { color: INK, opacity: 0.25 }, width: 1 } })),
           press("Feed", "feed", s.eggs < 1, { height: 36 })));
-    const buy = (h, bw) => press(free ? "Free egg" : "Buy egg, 1 coin", "buy", noBuy, { quiet: true, height: h, width: bw });
+    const buy = (h, bw) => press(free ? "Free egg" : "Buy \u00B7 1 coin", "buy", noBuy, { quiet: true, height: h, width: bw });
     if (f === "medium")
       return VStack({ ...base, spacing: 10 },
         HStack({ spacing: 12, height: 78, maxWidth: "infinity" }, gulp(64, chewing),
           VStack({ align: "leading", spacing: 1, ...LEFT }, second("Eggs eaten", 15), eaten(34, { height: 40 }), second(TITLES[rank(s.eaten)][1], 15)),
-          VStack({ align: "trailing", spacing: 4 }, carton(s, 6, 108, 18, 4, 8), purse)),
+          VStack({ align: "trailing", spacing: 4 }, carton(s, 6, 96, 18, 3, 6), purse)),
         HStack({ spacing: 8, height: 36, margin: { horizontal: -4, bottom: -4 } }, buy(32, 144), press("Feed Gulp", "feed", s.eggs < 1, { height: 36 })));
     const wide = f === "extraWide", tall = f === "extraLarge", cw = wide ? (W - 72) / 2 : w;
     const hero = HStack({ spacing: 16, height: tall ? 100 : 104, maxWidth: "infinity" }, gulp(92, chewing), VStack({ align: "leading", spacing: 2, ...LEFT }, second("Eggs eaten", 15), eaten(34, { height: 42, accentable: true }), second(next(s.eaten), 15)));
-    const box = VStack({ spacing: 6 }, HStack({ height: 16 }, second(s.eggs + " of " + CUPS + " eggs in the carton", 13, LEFT), purse), carton(s, 6, cw, 44, 8, 12));
+    const box = VStack({ spacing: 6 }, HStack({ height: 16 }, second(s.eggs + " of " + CUPS + " in the carton", 13, LEFT), purse), carton(s, 6, cw, 44, 8, 12));
     const keys = HStack({ spacing: 8, height: 44, margin: wide ? { bottom: -4 } : { horizontal: -4, bottom: -4 } }, buy(32, 152), press("Feed Gulp", "feed", s.eggs < 1, { height: 44 }));
     if (wide) return HStack({ ...base, spacing: 32 }, VStack({ spacing: 14, width: cw }, hero, box, keys), VStack({ spacing: 12, width: cw }, week(ctx, cw, 110), ladder(s, cw, 56)));
     return VStack({ ...base, spacing: tall ? 10 : 14 }, hero, box, tall ? week(ctx, w, 36) : null, tall ? ladder(s, w, 36) : null, keys);
