@@ -26,7 +26,8 @@ const system = ({ ground = { light: "#FFFFFF", dark: "#1F1F1F" }, well = { light
     root: { containerBackground: { linear: [ground, ground] }, tint: accent, color: ink, lineGap: 3, padding: 4, ...FULL } }; };
 
 // The game: tap the stage to hit, beat stages, a boss at each 5th stage drops a loot box. Boxes hold heroes: new ones join, repeats level up.
-// Up to 3 heroes fight as the team. Coins buy levels. The first tap of a day brings the daily gift.
+// Up to 3 heroes fight as the team. Coins buy levels. Coming back pays: the daily gift (a bigger one each 7th day in a row), the camp that earns while you are away,
+// a hero in training who comes back stronger, and 3 new quests each day.
 const P = (light, dark) => ({ light, dark }), LEFT = { maxWidth: "infinity", frameAlign: "leading" };
 const GROUND = P("#FFFFFF", "#121419"), INK = P("#14161A", "#F2F3F5"), RED = P("#C92A31", "#FF6B70"), LINE = { color: { color: INK, opacity: 0.2 }, width: 1 };
 const { t, second, gray, muted, root: base } = system({ ground: GROUND, ink: INK, gray: P("#14161AB3", "#F2F3F5B3"), muted: P("#14161A9E", "#F2F3F58C"), accent: RED });
@@ -78,6 +79,19 @@ const ridge = (f, n, rows) => { const d = [["M", 0, 1]]; let last = -1;   // a s
   for (let i = 0; i < n; i++) { const y = 1 - Math.round(f(i, n) * rows) / rows; if (y !== last) { if (i) d.push(["L", i / n, last]); d.push(["L", i / n, y]); last = y; } }
   return [...d, ["L", 1, last], ["L", 1, 1], ["Z"]]; };
 
+// Coming back: the camp, training, quests. Each has its own clock, so a visit later in the day finds something new.
+const HOUR = 3600000, CAMP_CAP = 12, CAMP_STEP = 4, TRAIN_H = 8, TRAIN_LV = 2;
+const QUESTS = [{ k: "hits", n: 50, text: "Tap 50 times", icon: "hand-tap" }, { k: "stages", n: 5, text: "Beat 5 stages", icon: "flag" }, { k: "boss", n: 1, text: "Beat a boss", icon: "crown" }, { k: "boxes", n: 1, text: "Open a box", icon: "package" }, { k: "ups", n: 3, text: "Upgrade 3 times", icon: "arrow-fat-up" }];
+const questsOf = day => [day % 5, (day + 1) % 5, (day + 3) % 5].map(i => QUESTS[i]);   // 3 a day, a new mix each day
+const qOf = ctx => { const q = ctx.state.q, d = today(ctx); return q && q.day === d ? q : { day: d, hits: 0, stages: 0, boss: 0, boxes: 0, ups: 0, got: [] }; };
+const bump = (ctx, k) => { const q = qOf(ctx); q[k]++; ctx.state.q = q; };
+const prize = (s, Q) => (Q.k === "boss" ? "1 box" : fmt(giftOf(s, 1)) + " coins");
+const campRate = s => Math.max(5, Math.round(hit(s) * 4)), campHours = ctx => (ctx.state.campAt ? Math.min(CAMP_CAP, CAMP_STEP * Math.floor((ctx.now - ctx.state.campAt) / HOUR / CAMP_STEP)) : 0), campCoins = ctx => campHours(ctx) * campRate(ctx.state);   // the camp pays in 4-hour shifts
+const pupil = s => { const lv = L(s); return lv.map((l, i) => i).filter(i => lv[i]).sort((a, b) => lv[a] - lv[b])[0]; };   // the hero with the lowest level trains
+const trainDone = ctx => ctx.state.trainEnd > 0 && ctx.now >= ctx.state.trainEnd;
+const readyOf = ctx => { const q = qOf(ctx); return questsOf(q.day).filter(Q => q[Q.k] >= Q.n && !q.got.includes(Q.k)).length + (trainDone(ctx) || !ctx.state.trainEnd ? 1 : 0) + (campHours(ctx) > 0 ? 1 : 0); };
+const clock = (ctx, ms) => formatOf(ctx.locale, { hour: "numeric", minute: "2-digit", hour12: ctx.units.hours === 12, timeZone: ctx.timeZone }).format(new Date(ms));
+
 // The stage. The land slides in when it changes, the heroes step and lunge, the enemy recoils, a slash and the damage pop up, a new enemy walks in.
 const scene = (ctx, w, h, u) => {
   const s = ctx.state, st = s.stage, bi = biomeOf(st), B = BIOMES[bi], boss = isBoss(st), gh = 4 * u, sky = h - gh, n = Math.min(94, Math.round(w / u)), rows = Math.round(sky / u), r = dice(7 + bi), stars = [], hits = s.hits || 0, fresh = ctx.now - (s.hitAt || 0) < 60000;
@@ -106,22 +120,32 @@ const bar = (s, w, h) => { const m = maxHp(s.stage), left = Math.max(0, m - s.dm
 const coin = cell => sprite(px(".yyy. yywyy yyyyy yyyyy .yyy."), cell, { label: "Coins" });
 const purse = (s, font) => HStack({ spacing: 4 }, coin(font > 13 ? 3 : 2.4), t(fmt(s.coins), font, "semibold", { contentTransition: "numericText" }));
 const round = (icon, label, action, args, o = {}) => Button({ action, args, style: "plain" }, Icon(icon, { label, font: 17, color: INK, width: 32, height: 32, clip: "circle", border: LINE, ...o }));
+const pill = (label, action, args, ready, name) => Button({ action, args, style: "plain", hidden: !ready }, t(label, 13, "semibold", { height: 32, padding: { horizontal: 12 }, border: LINE, clip: "capsule", label: label + ", " + name }));
 const viewOf = ctx => (ctx.state.view || {})[ctx.family] || (ctx.family === "medium" ? "battle" : "team");
 const order = s => { const lv = L(s); return HEROES.map((_, i) => i).sort((a, b) => (lv[b] > 0) - (lv[a] > 0) || power(s, b) - power(s, a) || HEROES[b].r - HEROES[a].r); };
 // A hero row: the sprite, its name, level and stats, then team and upgrade keys.
-const row = (ctx, i, rh) => { const s = ctx.state, lv = L(s)[i], H = HEROES[i], own = lv > 0, inTeam = teamOf(s).includes(i), c = cost(i, lv || 1);
+const row = (ctx, i, rh) => { const s = ctx.state, lv = L(s)[i], H = HEROES[i], own = lv > 0, inTeam = teamOf(s).includes(i), c = cost(i, lv || 1), away = s.trainEnd > 0 && s.trainee === i;
   return HStack({ spacing: 8, height: rh, maxWidth: "infinity" }, sprite(walk(H.px, (s.hits || 0) % 2 && inTeam ? 1 : 0), 2.4, { faint: !own, label: H.name }),
-    VStack({ align: "leading", spacing: 2, ...LEFT }, t(own ? H.name + " \u00B7 Lv " + lv : H.name, 13, "semibold", { contentTransition: "numericText" }), second(own ? "ATK " + fmt(power(s, i)) + " \u00B7 " + RARE[H.r] : RARE[H.r] + " \u00B7 in boxes", 13, { color: own ? gray : RCOL[H.r] })),
+    VStack({ align: "leading", spacing: 2, ...LEFT }, t(own ? H.name + " \u00B7 Lv " + lv : H.name, 13, "semibold", { contentTransition: "numericText" }), second(own ? "ATK " + fmt(power(s, i)) + " \u00B7 " + (away ? "training" : RARE[H.r]) : RARE[H.r] + " \u00B7 in boxes", 13, { color: own ? gray : RCOL[H.r] })),
     Button({ action: "team", args: { i }, style: "plain", hidden: !own }, Icon(inTeam ? "check-circle" : "plus-circle", { font: 17, style: inTeam ? "fill" : undefined, color: INK, width: 32, height: 32, label: (inTeam ? "In the team: " : "Add to the team: ") + H.name, effect: { value: inTeam } })),
     Button({ action: "upgrade", args: { i }, style: "plain", hidden: !own || s.coins < c }, HStack({ spacing: 3, height: 32, padding: { horizontal: 8 }, border: LINE, clip: "capsule", label: "Upgrade " + H.name + " for " + fmt(c) + " coins" }, coin(2), t(fmt(c, 1), 13, "semibold")))); };
 const heroList = (ctx, rh, pad) => { const s = ctx.state, found = L(s).filter(Boolean).length;
   return List({ id: "heroes", spacing: 0 }, Header({ height: 32, padding: { trailing: pad } }, t("Heroes \u00B7 " + found + " of " + HEROES.length, 15, "semibold", { maxWidth: "infinity", frameAlign: "leading", minScale: 0.8 })), order(s).map(i => row(ctx, i, rh))); };
+// The daily list: the streak calendar, the camp, training and the 3 quests of today.
+const drow = (rh, icon, title, meta, button) => HStack({ spacing: 8, height: rh, maxWidth: "infinity" }, Icon(icon, { font: 20, style: "duotone", color: INK, fill: "#F5B83D", width: 28, height: 28 }), VStack({ align: "leading", spacing: 2, ...LEFT }, t(title, 13, "semibold"), meta), button);
+const dailyList = (ctx, rh, pad) => { const s = ctx.state, q = qOf(ctx), got = !canClaim(ctx), day7 = got ? (s.streak - 1) % 7 + 1 : (nextStreak(ctx) - 1) % 7, hours = campHours(ctx), away = s.trainEnd > 0, done = trainDone(ctx), who = away ? s.trainee : pupil(s);
+  return List({ id: "daily", spacing: 0 }, Header({ height: 32, padding: { trailing: pad } }, t("Daily \u00B7 " + count(readyOf(ctx), "reward") + " ready", 15, "semibold", { maxWidth: "infinity", frameAlign: "leading", minScale: 0.8 })),
+    drow(rh, "calendar-check", got ? "Streak \u00B7 day " + s.streak : "Gift waits for a tap", Dots({ data: [0, 1, 2, 3, 4, 5, 6].map(k => (k < day7 ? 1 : 0)), columns: 7, gap: 0.4, shape: "rounded", color: RED, width: 84, height: 10, label: day7 + " of 7 days, day 7 brings 3 boxes", ...anim(day7, "bouncy", 0.6) }), pill("Gift", "attack", undefined, false, "the gift")),
+    drow(rh, "tent", "Camp \u00B7 " + fmt(campRate(s)) + " an hour", second(hours >= CAMP_CAP ? "Full: " + fmt(campCoins(ctx)) + " coins" : fmt(campCoins(ctx)) + " coins, " + hours + " of " + CAMP_CAP + " h", 13, { contentTransition: "numericText" }), pill("Collect", "collect", undefined, hours > 0, "the camp coins")),
+    drow(rh, "barbell", who == null ? "Training" : (away ? "Training " : "Train ") + HEROES[who].name, second(!away ? "+" + TRAIN_LV + " levels in " + TRAIN_H + " h" : done ? "Back: +" + TRAIN_LV + " levels" : "Back at " + clock(ctx, s.trainEnd), 13), pill(away ? "Done" : "Train", "train", undefined, who != null && (!away || done), "training")),
+    questsOf(q.day).map(Q => { const n = Math.min(Q.n, q[Q.k]), mine = q.got.includes(Q.k);
+      return drow(rh, Q.icon, Q.text, second(mine ? "Claimed" : n + " of " + Q.n + " \u00B7 " + prize(s, Q), 13, { contentTransition: "numericText" }), pill("Claim", "quest", { k: Q.k }, n >= Q.n && !mine, Q.text)); })); };
 // The team: 3 cards with stats, and the best upgrade.
 const teamTab = (ctx, w, C) => { const s = ctx.state, team = teamOf(s), cw = (w - 16) / 3, cell = C > 150 ? 5 : 2.4, b = bestBuy(s);
   const card = k => { const i = team[k]; if (i == null) return VStack({ spacing: 2, width: cw, height: 10 * cell + 36 }, Icon("plus", { font: 17, color: muted, label: "Empty team slot" }), second("Open slot", 13));
     return VStack({ spacing: 2, width: cw, id: "c" + i, transition: "push:bottom", ...anim(i, "smooth", 0.5) }, sprite(walk(HEROES[i].px, ((s.hits || 0) + k) % 2), cell, { label: HEROES[i].name }), t(HEROES[i].name, 13, "semibold", { height: 16 }), second("Lv " + L(s)[i] + " \u00B7 ATK " + fmt(power(s, i)), 13, { height: 16, minScale: 0.7 })); };
   return VStack({ spacing: 6, width: w, height: C }, HStack({ spacing: 8 }, [0, 1, 2].map(card)), Spacer({ minLength: 0 }),
-    C > 150 ? second(canClaim(ctx) ? "Daily gift: comes with your next tap" : "Daily gift: day " + s.streak + " streak", 13, { height: 16, ...LEFT }) : null,
+    C > 150 ? second("Camp " + fmt(campCoins(ctx)) + " coins \u00B7 " + count(readyOf(ctx), "daily reward") + " ready", 13, { height: 16, ...LEFT }) : null,
     HStack({ height: 32 }, second("Team power " + fmt(hit(s)), 13, { contentTransition: "numericText", ...LEFT }),
       Button({ action: "upgrade", style: "plain", hidden: b < 0 }, HStack({ spacing: 4, height: 32, padding: { horizontal: 12 }, border: LINE, clip: "capsule", label: "Upgrade the best buy" }, Icon("arrow-fat-up", { font: 17, color: INK }), t(b < 0 ? "Upgrade" : HEROES[b].name + " \u00B7 " + fmt(cost(b, L(s)[b]), 1), 13, "semibold"))))); };
 // The loot box: open one you have, or buy one. What came out jumps up in its place.
@@ -136,40 +160,50 @@ const lootTab = (ctx, w, C, pad = 0) => { const s = ctx.state, rv = s.reveal, pr
 const stats = (ctx, w) => { const s = ctx.state, st = s.stage, boss = isBoss(st), m = maxHp(st), left = Math.max(0, m - s.dmg), name = (boss ? "King " : "") + BIOMES[biomeOf(st)].foe;
   return VStack({ spacing: 6 }, HStack({ height: 20 }, t("Stage " + st + " \u00B7 " + name, 15, "semibold", { minScale: 0.8, ...LEFT }), purse(s, 15)), bar(s, w, 8),
     HStack({ height: 16 }, second(s.note || (boss ? fmt(left) + " HP, " + (BOSS_TAPS - s.taps) + " hits left" : fmt(left) + " of " + fmt(m) + " HP"), 13, { minScale: 0.8, ...LEFT }), second(fmt(hit(s)) + " per hit", 13, { contentTransition: "numericText" }))); };
-const tabs = ctx => HStack({ spacing: 8, height: 32, margin: { horizontal: -4 } }, [["team", "Team"], ["heroes", "Heroes"], ["loot", "Loot" + ((ctx.state.boxes || 0) ? " \u00B7 " + ctx.state.boxes : "")]].map(([v, label]) => { const on = viewOf(ctx) === v;
-  return Button({ action: "view", args: { v }, style: "plain" }, t(label, 13, "semibold", { label: label + (on ? ", shown" : ""), color: on ? GROUND : INK, height: 32, maxWidth: "infinity", clip: "capsule", ...(on ? { background: INK } : { border: LINE }) })); }));
-const content = (ctx, w, C) => { const v = viewOf(ctx);
-  return v === "heroes" ? heroList(ctx, (C - 32) / Math.max(1, Math.floor((C - 32) / 36)), 0) : v === "loot" ? lootTab(ctx, w, C) : teamTab(ctx, w, C); };
-const daily = ctx => { const s = ctx.state; if (!canClaim(ctx)) return; const streak = nextStreak(ctx), gain = giftOf(s, streak); s.streak = streak; s.claimDay = today(ctx); s.coins += gain; s.boxes = (s.boxes || 0) + 1; s.note = "Gift +" + fmt(gain); };
-const prep = ctx => { const s = ctx.state; s.lv = L(s); s.team = teamOf(s); s.boxes = s.boxes ?? 1; s.view = s.view || {}; daily(ctx); };
+const tabs = ctx => { const boxes = ctx.state.boxes || 0, ready = readyOf(ctx);
+  return HStack({ spacing: 6, height: 32, margin: { horizontal: -4 } }, [["team", "Team"], ["heroes", "Heroes"], ["loot", "Loot" + (boxes ? " " + boxes : "")], ["daily", "Daily" + (ready ? " " + ready : "")]].map(([v, label]) => { const on = viewOf(ctx) === v;
+    return Button({ action: "view", args: { v }, style: "plain" }, t(label, 13, "semibold", { label: label + (on ? ", shown" : ""), color: on ? GROUND : INK, height: 32, maxWidth: "infinity", clip: "capsule", minScale: 0.8, ...(on ? { background: INK } : { border: LINE }) })); })); };
+const content = (ctx, w, C) => { const v = viewOf(ctx), rh = (C - 32) / Math.max(1, Math.floor((C - 32) / 36));
+  return v === "heroes" ? heroList(ctx, rh, 0) : v === "daily" ? dailyList(ctx, rh, 0) : v === "loot" ? lootTab(ctx, w, C) : teamTab(ctx, w, C); };
+const daily = ctx => { const s = ctx.state; if (!canClaim(ctx)) return false; const streak = nextStreak(ctx), gain = giftOf(s, streak), big = streak % 7 === 0;
+  s.streak = streak; s.claimDay = today(ctx); s.coins += gain; s.boxes = (s.boxes || 0) + (big ? 3 : 1); s.note = big ? "Day 7: 3 boxes" : "Gift +" + fmt(gain); return true; };
+const prep = ctx => { const s = ctx.state; s.lv = L(s); s.team = teamOf(s); s.boxes = s.boxes ?? 1; s.view = s.view || {}; s.campAt = s.campAt || ctx.now; s.q = qOf(ctx); return daily(ctx); };
 
 widget = {
   layout: 2,
-  initialState: { stage: 1, dmg: 0, taps: 0, coins: 0, lv: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], swing: 0, note: "", claimDay: 0, streak: 0, days: {}, hits: 0, hitAt: 0, lastHit: 0, team: null, boxes: 1, opened: 0, reveal: null, view: {} },
+  initialState: { stage: 1, dmg: 0, taps: 0, coins: 0, lv: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], swing: 0, note: "", claimDay: 0, streak: 0, days: {}, hits: 0, hitAt: 0, lastHit: 0, team: null, boxes: 1, opened: 0, reveal: null, view: {}, campAt: 0, trainee: null, trainEnd: 0, q: null },
   refreshMinutes: 720,
-  timeline(ctx) { const s = ctx.state, out = midnights(ctx.now).map(e => e.at);   // the gift of the day comes at midnight, the slash and the damage fade
+  timeline(ctx) { const s = ctx.state, out = midnights(ctx.now).map(e => e.at), h = campHours(ctx);   // midnight, each camp hour, the trainee's return, the slash fading
     if ((s.hitAt || 0) + 60000 > ctx.now) out.push(s.hitAt + 61000);
-    return [...new Set(out)].filter(at => at > ctx.now).sort((a, b) => a - b).map(at => ({ at, state: {} })); },
+    const camp = s.campAt || ctx.now; for (let k = h + CAMP_STEP; k <= CAMP_CAP; k += CAMP_STEP) out.push(camp + k * HOUR + 1000);   // each shift of the camp
+    if (s.trainEnd > ctx.now) out.push(s.trainEnd + 1000);
+    return [...new Set(out)].filter(at => at > ctx.now).sort((a, b) => a - b).slice(0, 6).map(at => ({ at, state: {} })); },
   extraWide: ctx => widget.render(ctx),
-  leftOut: { small: ["upgrade", "team", "open", "view"] },   // small is the battle alone, the rest is in medium and up
+  leftOut: { small: ["upgrade", "team", "open", "view", "collect", "train", "quest"] },   // small is the battle alone, the rest is in medium and up
   actions: {
-    attack(ctx) { prep(ctx); const s = ctx.state, st = s.stage, boss = isBoss(st), day = today(ctx), dmg = hit(s);
-      s.swing = s.swing ? 0 : 1; s.hits = (s.hits || 0) + 1; s.hitAt = ctx.now; s.lastHit = dmg; s.dmg += dmg; if (!/^Gift/.test(s.note) || s.hits > 1) s.note = s.note && /^Gift/.test(s.note) && ctx.now - s.claimAt < 1000 ? s.note : "";
-      if (s.dmg >= maxHp(st)) { const gain = loot(st); s.coins += gain; s.note = "+" + fmt(gain) + " coins";
-        if (boss) { s.boxes++; s.note = "+" + fmt(gain) + ", 1 box"; }
+    attack(ctx) { const gifted = prep(ctx), s = ctx.state, st = s.stage, boss = isBoss(st), day = today(ctx), dmg = hit(s);
+      s.swing = s.swing ? 0 : 1; s.hits = (s.hits || 0) + 1; s.hitAt = ctx.now; s.lastHit = dmg; s.dmg += dmg; bump(ctx, "hits"); if (!gifted) s.note = "";
+      if (s.dmg >= maxHp(st)) { const gain = loot(st); s.coins += gain; s.note = "+" + fmt(gain) + " coins"; bump(ctx, "stages");
+        if (boss) { s.boxes++; s.note = "+" + fmt(gain) + ", 1 box"; bump(ctx, "boss"); }
         s.days = Object.fromEntries(Object.entries({ ...s.days, [day]: (s.days[day] || 0) + 1 }).filter(([d]) => d > day - 14));   // the log by day
         s.stage = Math.min(999, st + 1); s.dmg = 0; s.taps = 0;
       } else if (boss && ++s.taps >= BOSS_TAPS) { s.stage = st - 1; s.dmg = 0; s.taps = 0; s.note = "Boss escaped"; } },   // back 1 stage to earn coins
     upgrade(ctx, args) { prep(ctx); const s = ctx.state, i = args?.i ?? bestBuy(s); if (!(i >= 0) || !s.lv[i]) return; const c = cost(i, s.lv[i]); if (s.coins < c) return;
-      s.coins -= c; s.lv[i]++; s.note = HEROES[i].name + " Lv " + s.lv[i]; },
+      s.coins -= c; s.lv[i]++; s.note = HEROES[i].name + " Lv " + s.lv[i]; bump(ctx, "ups"); },
     team(ctx, args) { prep(ctx); const s = ctx.state, i = args?.i; if (!s.lv[i]) return; const at = s.team.indexOf(i);
       if (at >= 0) { if (s.team.length > 1) s.team.splice(at, 1); return; }
       if (s.team.length < 3) s.team.push(i); else { const weak = s.team.reduce((w, j, k) => (power(s, j) < power(s, s.team[w]) ? k : w), 0); s.team[weak] = i; }   // a full team swaps out its weakest
       s.note = HEROES[i].name + " joined"; },
     open(ctx) { prep(ctx); const s = ctx.state, price = boxPrice(s); if (s.boxes > 0) s.boxes--; else if (s.coins >= price) s.coins -= price; else return;
       s.opened = (s.opened || 0) + 1; const r = dice(s.opened * 7919 + s.stage * 104729 + 13); r(); const roll = r(), rar = roll < 0.62 ? 0 : roll < 0.92 ? 1 : 2, pool = HEROES.map((_, i) => i).filter(i => HEROES[i].r === rar), i = pool[Math.floor(r() * pool.length)];
-      const isNew = !s.lv[i]; s.lv[i]++; if (isNew && s.team.length < 3) s.team.push(i);
+      const isNew = !s.lv[i]; s.lv[i]++; if (isNew && s.team.length < 3) s.team.push(i); bump(ctx, "boxes");
       s.reveal = { i, isNew, n: s.opened }; s.note = isNew ? HEROES[i].name + " found" : HEROES[i].name + " Lv " + s.lv[i]; },
+    collect(ctx) { prep(ctx); const s = ctx.state, c = campCoins(ctx); if (!c) return; s.coins += c; s.campAt = ctx.now; s.note = "Camp +" + fmt(c); },
+    train(ctx) { prep(ctx); const s = ctx.state;
+      if (s.trainEnd > 0) { if (ctx.now < s.trainEnd) return; s.lv[s.trainee] += TRAIN_LV; s.note = HEROES[s.trainee].name + " Lv " + s.lv[s.trainee]; s.trainee = null; s.trainEnd = 0; return; }
+      const i = pupil(s); if (i == null) return; s.trainee = i; s.trainEnd = ctx.now + TRAIN_H * HOUR; s.note = HEROES[i].name + " training"; },
+    quest(ctx, args) { prep(ctx); const s = ctx.state, q = s.q, Q = questsOf(q.day).find(x => x.k === args?.k); if (!Q || q[Q.k] < Q.n || q.got.includes(Q.k)) return;
+      q.got.push(Q.k); if (Q.k === "boss") s.boxes++; else s.coins += giftOf(s, 1); s.note = "Quest +" + prize(s, Q); },
     view(ctx, args) { prep(ctx); ctx.state.view[ctx.family] = args?.v || "team"; },
   },
   render(ctx) {
@@ -178,15 +212,17 @@ widget = {
     if (f === "small")
       return VStack(bleed, attack(W, H, VStack({ spacing: 0, ...FULL }, scene(ctx, W, 106, 3),
         VStack({ spacing: 4, padding: { horizontal: 20, top: 8, bottom: 16 }, ...FULL }, HStack({ height: 16 }, t((boss ? "Boss " : "Stage ") + st, 13, "semibold", LEFT), second(boss ? (BOSS_TAPS - s.taps) + " hits" : fmt(left) + " HP", 13)), bar(s, W - 40, 6)))));
-    if (f === "medium") { const w = W - 40, h = H - 40, back = round("x", "Back to the battle", "view", { v: "battle" });
+    if (f === "medium") { const w = W - 40, h = H - 40, back = round("x", "Back to the battle", "view", { v: "battle" }), ready = readyOf(ctx);
       if (v === "heroes") return VStack({ ...base, spacing: 0 }, ZStack({ align: "topTrailing", ...FULL }, heroList(ctx, (h - 32) / 2, 40), back));
+      if (v === "daily") return VStack({ ...base, spacing: 0 }, ZStack({ align: "topTrailing", ...FULL }, dailyList(ctx, (h - 32) / 2, 40), back));
       if (v === "loot") return VStack({ ...base, spacing: 0 }, ZStack({ align: "topTrailing", ...FULL }, lootTab(ctx, w, h, 40), back));
       const sw = 190, cw = W - sw - 34, name = (boss ? "King " : "") + BIOMES[biomeOf(st)].foe;
       return HStack(bleed, attack(sw, H, scene(ctx, sw, H, 4)),
         VStack({ align: "leading", spacing: 4, padding: { leading: 14, trailing: 20, top: 20, bottom: 16 }, ...FULL },
           HStack({ height: 16 }, second((boss ? "Boss " : "Stage ") + st, 13, LEFT), purse(s, 13)), t(name, 15, "semibold", { height: 18, minScale: 0.8, ...LEFT }), bar(s, cw, 6),
           second(s.note || (boss ? (BOSS_TAPS - s.taps) + " hits left" : fmt(left) + " HP"), 13, { height: 16, minScale: 0.8, ...LEFT }), Spacer({ minLength: 0 }),
-          HStack({ spacing: 8, height: 32, margin: { leading: -4, bottom: -4 } }, round("users", "Heroes", "view", { v: "heroes" }), round("package", "Loot, " + count(s.boxes || 0, "box", "boxes"), "view", { v: "loot" }), Spacer({ minLength: 0 })))); }
+          HStack({ spacing: 8, height: 32, margin: { leading: -4, bottom: -4 } }, round("users", "Heroes", "view", { v: "heroes" }), round("package", "Loot, " + count(s.boxes || 0, "box", "boxes"), "view", { v: "loot" }),
+            round("calendar-check", "Daily, " + count(ready, "reward") + " ready", "view", { v: "daily" }, ready ? { style: "fill", effect: { value: ready } } : {}), Spacer({ minLength: 0 })))); }
     if (f === "extraWide") { const sw = Math.round(W / 2), w = W - sw - 40;
       return HStack(bleed, attack(sw, H, scene(ctx, sw, H, 6)), VStack({ spacing: 10, padding: { horizontal: 20, top: 20, bottom: 16 }, ...FULL }, stats(ctx, w), tabs(ctx), content(ctx, w, H - 144))); }
     const tall = f === "extraLarge", SH = tall ? 200 : 120, w = W - 40;

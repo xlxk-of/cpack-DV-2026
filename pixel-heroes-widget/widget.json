@@ -1,6 +1,6 @@
-{"skill": "94bc71aa.d81f93c8", "harness": "1.1", 
+{"skill": "94bc71aa.985afd7f", "harness": "1.1", 
   "name": "Pixel Tap Heroes",
-  "prompt": "Create a widget for my iPhone, make little pixel characters I can collect and upgrade and do little tap battles to progress through beautifully designed stage pixel art with mini boss battles and daily rewards. Make the pixel sprite art more dynamic, make the attack button anywhere on the screen, let me open lootboxes to get new characters, swap characters out and view character stats, almost like a full game",
+  "prompt": "Create a widget for my iPhone, make little pixel characters I can collect and upgrade and do little tap battles to progress through beautifully designed stage pixel art with mini boss battles and daily rewards. Make the pixel sprite art more dynamic, make the attack button anywhere on the screen, let me open lootboxes to get new characters, swap characters out and view character stats, almost like a full game. Make it as detailed and in depth as possible for a widget game, and add mechanics that reward coming back to play every day to check on my team",
   "look": {
     "level": 4,
     "style": "Plain Score Card",
@@ -14,5 +14,5 @@
   "location": false,
   "settings": [],
   "connector": null,
-  "updates": [{ "kind": "clock", "origin": "inferred", "every": 1440 }]
+  "updates": [{ "kind": "clock", "origin": "inferred", "every": 240 }]
 }
