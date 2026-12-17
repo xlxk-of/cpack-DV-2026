@@ -1,8 +1,8 @@
 {
- "skill": "90c5cee9.52617e9a",
+ "skill": "94bc71aa.a89c8263",
  "harness": "1.1",
  "name": "Gulp Eats Eggs",
- "prompt": "A widget game with super simple art where you just buy eggs and feed him the eggs. Give Gulp legs and a deadpan stare",
+ "prompt": "A widget game with super simple art where you just buy eggs and feed him the eggs. Give Gulp legs and a deadpan stare. Tap an egg in the carton to feed it, with the egg flying into his mouth as it opens",
  "look": {
   "level": 4,
   "style": "Egg Carton",
